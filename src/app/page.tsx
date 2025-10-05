@@ -1,15 +1,29 @@
 "use client";
 
-import { useMemo, useRef, useCallback, useState } from "react";
+import { useMemo, useRef, useCallback, useState, useEffect } from "react";
 import { Params } from '@/types/webgl';
 import { WebGLCanvas } from '@/components/WebGLCanvas';
-import { GUIControls } from '@/components/GUIControls';
-import { LayerManager } from '@/utils/layerManager';
+import { useIcebreakers } from '@/hooks/useIcebreakers';
+ 
 
 export default function Page() {
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const layerManagerRef = useRef<LayerManager | null>(null);
+  
   const [hasShattered, setHasShattered] = useState(false);
+  const [showText, setShowText] = useState(false);
+  const { current: currentIcebreaker, next: nextIcebreaker } = useIcebreakers();
+  const [mousePosition, setMousePosition] = useState({ x: 0, y: 0 });
+  const [isHovering, setIsHovering] = useState(false);
+  const fishCursorRef = useRef<HTMLImageElement | null>(null);
+  // Spring animation state
+  const rotationRef = useRef<number>(0);
+  const velocityRef = useRef<number>(0);
+  const targetRef = useRef<number>(0);
+  const rafRef = useRef<number | null>(null);
+  const lastTsRef = useRef<number | null>(null);
+  // Ambient bob oscillator
+  const ambientPhaseRef = useRef<number>(0);
+  const ambientAmpRef = useRef<number>(0); // degrees
 
   const params = useMemo<Params>(
     () => ({
@@ -17,8 +31,6 @@ export default function Page() {
       damping: 0.998,
       impulse: 4.0,
       impulseRadius: 0.8,
-      wireframe: false,
-      loadMyImage: () => inputRef.current?.click(),
       // Layer control parameters
       layerCount: 3,
       layerOpacity: 1.0,
@@ -35,90 +47,207 @@ export default function Page() {
       // Set hasShattered to true whenever currentActiveLayer is updated (even if same value)
       // This indicates that explodeAt was called and shattering occurred
       setHasShattered(true);
+      nextIcebreaker();
+      
+      // Start the text fade-in after a delay
+      setShowText(false);
+      setTimeout(() => {
+        setShowText(true);
+      }, 150); // 150ms delay for earlier text fade-in
     }
     Object.assign(params, updates);
-  }, [params]);
+  }, [params, nextIcebreaker]);
 
-  const handleLayerCountChange = useCallback(() => {
-    // This will be handled by the WebGLCanvas component
+  // GUI controls removed
+
+  
+
+  // Preload the fish cursor image
+  useEffect(() => {
+    const img = new Image();
+    img.src = '/cursor-fish.png';
   }, []);
 
-  const handleLayerSpacingChange = useCallback(() => {
-    // This will be handled by the WebGLCanvas component
-  }, []);
+  // Custom cursor effect
+  useEffect(() => {
+    const handleMouseMove = (e: MouseEvent) => {
+      // Update position
+      const prev = mousePosition;
+      setMousePosition({ x: e.clientX, y: e.clientY });
+      // Boost ambient amplitude slightly based on movement speed
+      const dx = e.clientX - prev.x;
+      const dy = e.clientY - prev.y;
+      const speed = Math.hypot(dx, dy);
+      // Map speed to small degree bump; clamp amplitude to max
+      const bump = Math.min(0.6, speed * 0.02);
+      ambientAmpRef.current = Math.min(4.0, ambientAmpRef.current + bump);
+      // If loop stopped due to inactivity, restart it
+      if (rafRef.current === null) {
+        rafRef.current = requestAnimationFrame(stepLoop);
+      }
+    };
 
-  const handleResetLayers = useCallback(() => {
-    params.currentActiveLayer = 0;
-    setHasShattered(false);
-    // This will be handled by the WebGLCanvas component
-  }, [params]);
+    // Check initial mouse position on mount
+    const checkInitialMousePosition = () => {
+      const rect = document.querySelector('[data-layer-container]')?.getBoundingClientRect();
+      if (rect) {
+        const isInside = 
+          mousePosition.x >= rect.left && 
+          mousePosition.x <= rect.right && 
+          mousePosition.y >= rect.top && 
+          mousePosition.y <= rect.bottom;
+        setIsHovering(isInside);
+      }
+    };
 
-  const handleBlendingChange = useCallback((value: boolean) => {
-    params.enableBlending = value;
-  }, [params]);
+    document.addEventListener('mousemove', handleMouseMove);
+    
+    // Check initial position after a short delay to ensure DOM is ready
+    setTimeout(checkInitialMousePosition, 100);
 
-  // Initialize layer manager
-  if (!layerManagerRef.current) {
-    layerManagerRef.current = new LayerManager();
-  }
+    return () => {
+      document.removeEventListener('mousemove', handleMouseMove);
+    };
+  }, [mousePosition.x, mousePosition.y]);
+
+  const stopRaf = () => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    lastTsRef.current = null;
+  };
+
+  const stepLoop = (ts: number) => {
+    const img = fishCursorRef.current;
+    if (!img) {
+      stopRaf();
+      return;
+    }
+    if (lastTsRef.current === null) lastTsRef.current = ts;
+    const dtMs = Math.min(34, ts - lastTsRef.current);
+    const dt = dtMs / 1000;
+    lastTsRef.current = ts;
+
+    // Smooth spring params (snappy but slightly restrained depth)
+    const stiffness = 340; // fast response
+    const damping = 23;    // slightly more damping to curb depth
+
+    const x = rotationRef.current;
+    const v = velocityRef.current;
+    const target = targetRef.current;
+
+    const force = -stiffness * (x - target) - damping * v;
+    const accel = force; // mass = 1
+    const newV = v + accel * dt;
+    const newX = x + newV * dt;
+
+    rotationRef.current = newX;
+    velocityRef.current = newV;
+
+    // Ambient bob update
+    const baseFreq = 1.2; // Hz (slower oscillation)
+    ambientPhaseRef.current += 2 * Math.PI * baseFreq * dt;
+    // Gentle decay of amplitude over time
+    const decay = Math.exp(-3.0 * dt); // faster decay so it stops sooner when idle
+    ambientAmpRef.current *= decay;
+    const ambient = Math.sin(ambientPhaseRef.current) * ambientAmpRef.current;
+
+    img.style.transform = `translateZ(0) rotate(${newX + ambient}deg)`;
+
+    const atRest = Math.abs(newX - target) < 0.1 && Math.abs(newV) < 0.1;
+    const ambientDormant = Math.abs(ambientAmpRef.current) < 0.05;
+    if (atRest && ambientDormant) {
+      // No spring motion and ambient nearly zero: stop loop until next movement/click
+      stopRaf();
+      return;
+    }
+    rafRef.current = requestAnimationFrame(stepLoop);
+  };
+
+  const startSpring = () => {
+    stopRaf();
+    rafRef.current = requestAnimationFrame(stepLoop);
+  };
+
+  const handleCursorClick = () => {
+    const img = fishCursorRef.current;
+    if (!img) return;
+    img.style.transformOrigin = '100% 100%';
+    // Anticipation: a bit larger clockwise, then spring to -55, then spring back to 0
+    rotationRef.current = 12;
+    velocityRef.current = 0;
+    targetRef.current = -55;
+    startSpring();
+    window.setTimeout(() => {
+      targetRef.current = 0;
+      if (rafRef.current === null) startSpring();
+    }, 120);
+  };
 
   return (
     <main className="h-full w-full flex items-center justify-center" style={{ backgroundColor: '#031019' }}>
+      {/* Custom Fish Cursor (IMG + drop-shadow for proper alpha shadow) */}
+      {isHovering && (
+        <img
+          ref={fishCursorRef}
+          src="/cursor-fish.png"
+          alt="fish cursor"
+          draggable={false}
+          aria-hidden
+          className="fixed pointer-events-none z-50 select-none"
+          style={{
+            left: mousePosition.x - 12,
+            top: mousePosition.y - 100,
+            width: '160px',
+            height: '160px',
+            filter: 'drop-shadow(0 8px 16px rgba(0,0,0,0.35))',
+            transform: 'translateZ(0) rotate(0deg)',
+            transformOrigin: '100% 100%',
+            willChange: 'transform',
+          }}
+        />
+      )}
+      
       <div 
         className="w-[1080px] h-[540px] overflow-hidden relative fade-in"
-        style={{ aspectRatio: '1080/540' }}
+        style={{ aspectRatio: '1080/540', cursor: 'none' }}
+        data-layer-container
+        onMouseEnter={() => {
+          setIsHovering(true);
+          if (rafRef.current === null) startSpring();
+        }}
+        onMouseLeave={() => {
+          setIsHovering(false);
+          stopRaf();
+        }}
+        onMouseDown={handleCursorClick}
       >
         <WebGLCanvas 
           params={params} 
           onParamsChange={handleParamsChange}
         />
         
-        {/* Text overlays for each layer except the first one */}
-        {Array.from({ length: params.layerCount }, (_, index) => {
-          // Skip layer 0 - it should not have text
-          if (index === 0) return null;
-          
-          const layerIndex = index;
-          // Text should appear on the layer that becomes visible after shattering
-          // When layer 0 is shattered (currentActiveLayer = 0), layer 1 becomes visible
-          // When layer 1 is shattered (currentActiveLayer = 1), layer 2 becomes visible
-          // etc.
-          // Text should appear on the layer that becomes visible after shattering
-          // When layer 0 is shattered (currentActiveLayer = 0), layer 1 becomes visible
-          // When layer 1 is shattered (currentActiveLayer = 1), layer 2 becomes visible
-          // etc.
-          const isVisible = hasShattered && params.currentActiveLayer === layerIndex - 1;
-          
-          
-          return (
-            <div
-              key={`layer-text-${layerIndex}`}
-              className={`absolute inset-0 layer-text pointer-events-none transition-opacity duration-500 ${
-                isVisible ? 'opacity-100' : 'opacity-0'
-              }`}
-              style={{
-                zIndex: 5 + layerIndex, // Higher z-index for each subsequent layer
-                fontFamily: 'Reddit Sans, sans-serif',
-                fontSize: '18pt',
-                color: 'white',
-                padding: '20px',
-                lineHeight: '1.4'
-              }}
-            >
-              <div style={{ textAlign: 'center', maxWidth: '90%' }}>
-                How much ice could an ice breaker break if an ice breaker could break ice?
-              </div>
+        {/* Text overlay that appears after any shatter */}
+        <div
+          className={`absolute inset-0 layer-text pointer-events-none ${
+            hasShattered && showText ? 'opacity-100 transition-opacity duration-800 ease-[cubic-bezier(0.33,0,0.67,1)]' : 'opacity-0'
+          }`}
+          style={{
+            zIndex: 10,
+            fontFamily: 'Reddit Sans, sans-serif',
+            fontSize: '18pt',
+            color: 'white',
+            padding: '20px',
+            lineHeight: '1.4'
+          }}
+        >
+          {hasShattered && showText ? (
+            <div style={{ textAlign: 'center', maxWidth: '90%' }}>
+              {currentIcebreaker}
             </div>
-          );
-        })}
-        
-        <GUIControls
-          params={params}
-          onLayerCountChange={handleLayerCountChange}
-          onLayerSpacingChange={handleLayerSpacingChange}
-          onResetLayers={handleResetLayers}
-          onBlendingChange={handleBlendingChange}
-        />
+          ) : null}
+        </div>
         <div className="noise-overlay" />
       </div>
     </main>

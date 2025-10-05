@@ -9,7 +9,7 @@ export const useWebGL = () => {
   const glRef = useRef<WebGLRenderingContext | null>(null);
   const programRef = useRef<WebGLProgram | null>(null);
   const uniformsRef = useRef<UniformLocations>({});
-  const imageRef = useRef<HTMLImageElement | null>(null);
+  
 
   // mesh data buffers
   const trianglesRef = useRef<Triangle[]>([]);
@@ -327,7 +327,7 @@ export const useWebGL = () => {
     glRef,
     programRef,
     uniformsRef,
-    imageRef,
+    
     trianglesRef,
     groupsRef,
     interleavedRef,

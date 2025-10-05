@@ -5,7 +5,7 @@ import { Params, Vec2, Triangle, Group } from '@/types/webgl';
 import { useWebGL } from '@/hooks/useWebGL';
 import { buildTriangles } from '@/utils/triangleGenerator';
 import { stepPhysics, explodeAt } from '@/utils/physicsEngine';
-import { LayerManager } from '@/utils/layerManager';
+ 
 
 interface WebGLCanvasProps {
   params: Params;
@@ -15,7 +15,7 @@ interface WebGLCanvasProps {
 export const WebGLCanvas: React.FC<WebGLCanvasProps> = ({ params, onParamsChange }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const pointerRef = useRef<Vec2>({ x: 0.5, y: 0.5 }); // normalized screen (0..1)
-  const layerManagerRef = useRef<LayerManager | null>(null);
+  
   const globalIdCounterRef = useRef<number>(0);
 
   const {
@@ -47,10 +47,6 @@ export const WebGLCanvas: React.FC<WebGLCanvasProps> = ({ params, onParamsChange
       bindAttributes(gl);
     }
     
-    // Initialize layer manager
-    if (layerManagerRef.current) {
-      layerManagerRef.current.initializeLayers(params.layerCount);
-    }
   }, [params.layerCount, params.layerSpacing, setTriangles, setGroups, uploadGeometry, bindAttributes, glRef]);
 
   const adjustLayerDepths = useCallback((groups: Group[]) => {
@@ -195,13 +191,7 @@ export const WebGLCanvas: React.FC<WebGLCanvasProps> = ({ params, onParamsChange
     onParamsChange({ currentActiveLayer: targetLayer });
   }, [getGroups, onParamsChange, handleAddNewLayer, handleRemoveLayer]);
 
-  const handleKeyDown = useCallback((e: KeyboardEvent) => {
-    if (e.code === "Space") {
-      // rebuild mesh and reset physics
-      onParamsChange({ currentActiveLayer: 0 });
-      rebuildMesh();
-    }
-  }, [rebuildMesh, onParamsChange]);
+  // Spacebar regeneration removed
 
   const handleResize = useCallback(() => {
     const canvas = canvasRef.current;
@@ -214,9 +204,6 @@ export const WebGLCanvas: React.FC<WebGLCanvasProps> = ({ params, onParamsChange
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    // Initialize layer manager
-    layerManagerRef.current = new LayerManager();
-
     const gl = setupGL(canvas);
     if (!gl) return;
 
@@ -226,7 +213,6 @@ export const WebGLCanvas: React.FC<WebGLCanvasProps> = ({ params, onParamsChange
     // Event listeners
     window.addEventListener("resize", handleResize);
     canvas.addEventListener("click", handleClick);
-    document.addEventListener("keydown", handleKeyDown);
 
     // Initial resize
     handleResize();
@@ -255,9 +241,8 @@ export const WebGLCanvas: React.FC<WebGLCanvasProps> = ({ params, onParamsChange
     return () => {
       window.removeEventListener("resize", handleResize);
       canvas.removeEventListener("click", handleClick);
-      document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [setupGL, rebuildMesh, handleResize, handleClick, handleKeyDown, params, syncBuffersFromTriangles, getTriangles, getGroups, setTriangles, setGroups, uploadGeometry, bindAttributes]);
+  }, [setupGL, rebuildMesh, handleResize, handleClick, params, syncBuffersFromTriangles, getTriangles, getGroups, setTriangles, setGroups, uploadGeometry, bindAttributes]);
 
   return (
     <canvas

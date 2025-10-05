@@ -28,9 +28,9 @@ export const stepPhysics = (
       };
       
       // Calculate target brightness based on age with easing
-      const maxAge = 2.5; // Slightly longer duration for more gradual effect
+      const maxAge = 1.2; // Faster transition duration
       const normalizedAge = Math.min(g.age / maxAge, 1.0);
-      const targetBrightness = 0.1 + (0.9 * easeInOutCubic(normalizedAge)); // From 0.1 to 1.0
+      const targetBrightness = 0.5 + (0.7 * easeInOutCubic(normalizedAge)); // From 0.3 to 1.0 (more subtle dark start)
       
       // Smooth interpolation towards target brightness
       const lerpSpeed = 2.5; // Slightly slower interpolation for smoother effect
@@ -88,11 +88,12 @@ export const explodeAt = (
     }
   }
   
-  // First, reset brightness of the next layer that will become visible
+  // First, reset brightness and age of the next layer that will become visible
   const nextLayer = targetLayer + 1;
   for (const g of groups) {
     if (g.isActive && !g.isShattered && g.layerId === nextLayer) {
-      g.brightness = 0.1; // Reset to very dark for the newly revealed layer
+      g.brightness = 0.3; // Reset to subtle dark for the newly revealed layer
+      g.age = 0; // Reset age to ensure consistent brightness transition timing
     }
   }
   

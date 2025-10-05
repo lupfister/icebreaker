@@ -113,7 +113,7 @@ export const buildTriangles = (
       const depth = (layer * params.layerSpacing) - (layerCount - 1) * params.layerSpacing / 2; // centered around 0
       
       // Initialize brightness based on layer - top layer is bright, lower layers start darker
-      const initialBrightness = layer === 0 ? 1.0 : 0.3; // Top layer bright, others start dark
+      const initialBrightness = layer === 0 ? 1.0 : 0.3; // Top layer bright, others start subtly dark
       
       groupsBuilt.push({ 
         id: globalGroupId + gv.id, // Use global ID

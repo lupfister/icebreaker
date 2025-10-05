@@ -5,8 +5,6 @@ export type Params = {
   damping: number;
   impulse: number;
   impulseRadius: number;
-  wireframe: boolean;
-  loadMyImage: () => void;
   // Layer control parameters
   layerCount: number;
   layerOpacity: number;

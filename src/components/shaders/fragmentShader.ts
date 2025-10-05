@@ -89,9 +89,9 @@ vec3 getShardColor(vec2 uv, float colorShift, float roughness, float reflectivit
   finalColor *= (1.0 - shadow);
   
   // Apply screen-space grain as overlay effect to preserve brightness
-  float grain = fract(sin(dot(vScreenPos * 0.5, vec2(12.9898, 78.233))) * 43758.5453);
-  grain = (grain - 0.5) * 0.02; // -0.01 to +0.01 (much smaller range)
-  finalColor = mix(finalColor, finalColor + vec3(grain), 0.1 + roughness * 0.15); // much lower intensity
+  float grain = fract(sin(dot(vScreenPos * 0.9, vec2(12.9898, 78.233))) * 43758.5453);
+  grain = (grain - 0.5) * 0.04; // slightly higher amplitude for more visible grain
+  finalColor = mix(finalColor, finalColor + vec3(grain), 0.25 + roughness * 0.5); // slightly stronger blend
   
   return finalColor;
 }
