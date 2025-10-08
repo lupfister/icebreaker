@@ -59,9 +59,11 @@ export const explodeAt = (
   onAddNewLayer?: (newTriangles: any[], newGroups: Group[]) => void,
   onRemoveLayer?: (layerId: number) => void
 ): number => {
-  // nx,ny in 0..1 screen coords; convert to clip
-  const cx = (nx - 0.5) * 2;
-  const cy = (0.5 - ny) * 2;
+  // nx,ny in 0..1 screen coords; convert to clip space and scale to match 1.2x shards with fixed aspect ratio
+  const scale = 1.2; // Match the scale used in triangle generation
+  const aspectRatio = 1.5; // Match the fixed aspect ratio used in triangle generation
+  const cx = ((nx - 0.5) * 2) * scale * aspectRatio;
+  const cy = ((0.5 - ny) * 2) * scale;
   
   // Find the topmost active layer
   let targetLayer = -1;
@@ -109,11 +111,11 @@ export const explodeAt = (
     const nxv = dist > 1e-5 ? dx / dist : (Math.random() - 0.5);
     const nyv = dist > 1e-5 ? dy / dist : (Math.random() - 0.5);
     
-    // Gentle explosion with smooth, elegant movement
-    const randomFactor = 0.8 + 0.4 * Math.random(); // 0.8 to 1.2 - more consistent
+    // More dramatic explosion with varied movement
+    const randomFactor = 0.7 + 0.6 * Math.random(); // 0.7 to 1.3 - more variation
     g.vel.x += nxv * strength * randomFactor;
     g.vel.y += nyv * strength * randomFactor;
-    g.angVel += (Math.random() - 0.5) * 2.0 * strength; // even slower rotation for elegance
+    g.angVel += (Math.random() - 0.5) * 3.0 * strength; // More rotation for dramatic effect
     
     // Mark as shattered
     g.isShattered = true;

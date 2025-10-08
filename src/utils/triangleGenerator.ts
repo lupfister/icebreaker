@@ -22,8 +22,16 @@ export const buildTriangles = (
   layerCount: number,
   params: Params
 ): { triangles: Triangle[]; groups: Group[] } => {
-  const pts = generatePoints(cols, rows);
-  const idx = (i: number, j: number) => j * (cols + 1) + i;
+  // Calculate dynamic columns based on viewport width
+  const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1920;
+  const baseCols = Math.max(4, Math.floor(viewportWidth / 200)); // More columns for wider screens
+  const baseRows = 6; // Keep rows constant for consistent height
+  
+  // Expand the grid for better coverage
+  const expandedCols = Math.floor(baseCols * 1.5);
+  const expandedRows = Math.floor(baseRows * 1.5);
+  const pts = generatePoints(expandedCols, expandedRows);
+  const idx = (i: number, j: number) => j * (expandedCols + 1) + i;
   
   const triangles: Triangle[] = [];
   const groupsBuilt: Group[] = [];
@@ -35,13 +43,13 @@ export const buildTriangles = (
     const groups: { id: number; cells: { i: number; j: number }[] }[] = [];
     let gid = 0;
     
-    for (let j = 0; j < rows; j++) {
-      for (let i = 0; i < cols; i++) {
+    for (let j = 0; j < expandedRows; j++) {
+      for (let i = 0; i < expandedCols; i++) {
         // choose block size
         let sx = Math.random() < 0.6 ? 2 : 1;
         let sy = Math.random() < 0.6 ? 2 : 1;
-        if (i + sx > cols) sx = 1;
-        if (j + sy > rows) sy = 1;
+        if (i + sx > expandedCols) sx = 1;
+        if (j + sy > expandedRows) sy = 1;
         const cells: { i: number; j: number }[] = [];
         for (let y = 0; y < sy; y++) {
           for (let x = 0; x < sx; x++) {
@@ -73,10 +81,13 @@ export const buildTriangles = (
               { a: p10, b: p11, c: p01, au: p10, bu: p11, cu: p01 },
             ];
         for (const t of triDefs) {
+          // Scale up shards by 1.2x with fixed aspect ratio for consistent shard size
+          const scale = 1.2;
+          const aspectRatio = 1.5; // Fixed aspect ratio - wider than tall
           groupVerts[g.id].verts.push(
-            { x: (t.a.x - 0.5) * 2, y: (0.5 - t.a.y) * 2 },
-            { x: (t.b.x - 0.5) * 2, y: (0.5 - t.b.y) * 2 },
-            { x: (t.c.x - 0.5) * 2, y: (0.5 - t.c.y) * 2 }
+            { x: ((t.a.x - 0.5) * 2) * scale * aspectRatio, y: ((0.5 - t.a.y) * 2) * scale },
+            { x: ((t.b.x - 0.5) * 2) * scale * aspectRatio, y: ((0.5 - t.b.y) * 2) * scale },
+            { x: ((t.c.x - 0.5) * 2) * scale * aspectRatio, y: ((0.5 - t.c.y) * 2) * scale }
           );
           groupVerts[g.id].uv.push(t.a, t.b, t.c);
           triangles.push({
@@ -149,7 +160,10 @@ export const buildTriangles = (
         const diag = Math.random() > 0.5;
         const triSets = diag ? [[p00, p10, p11], [p00, p11, p01]] : [[p00, p10, p01], [p10, p11, p01]];
         for (const tv of triSets) {
-          const toClip = (p: Vec2): Vec2 => ({ x: (p.x - 0.5) * 2, y: (0.5 - p.y) * 2 });
+          // Scale up shards by 1.2x with fixed aspect ratio for consistent shard size
+          const scale = 1.2;
+          const aspectRatio = 1.5; // Fixed aspect ratio - wider than tall
+          const toClip = (p: Vec2): Vec2 => ({ x: ((p.x - 0.5) * 2) * scale * aspectRatio, y: ((0.5 - p.y) * 2) * scale });
           const va = toClip(tv[0]);
           const vb = toClip(tv[1]);
           const vc = toClip(tv[2]);

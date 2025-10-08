@@ -28,9 +28,9 @@ export default function Page() {
   const params = useMemo<Params>(
     () => ({
       gravity: 0.0,
-      damping: 0.998,
-      impulse: 4.0,
-      impulseRadius: 0.8,
+      damping: 0.995, // Slightly less damping for more movement
+      impulse: 6.0, // Increased impulse for more dramatic shattering
+      impulseRadius: 1.2, // Larger explosion radius
       // Layer control parameters
       layerCount: 3,
       layerOpacity: 1.0,
@@ -186,7 +186,7 @@ export default function Page() {
   };
 
   return (
-    <main className="h-full w-full flex items-center justify-center" style={{ backgroundColor: '#031019' }}>
+    <main className="h-screen w-screen" style={{ backgroundColor: '#031019' }}>
       {/* Custom Fish Cursor (IMG + drop-shadow for proper alpha shadow) */}
       {isHovering && (
         <img
@@ -210,8 +210,8 @@ export default function Page() {
       )}
       
       <div 
-        className="w-[1080px] h-[540px] overflow-hidden relative fade-in"
-        style={{ aspectRatio: '1080/540', cursor: 'none' }}
+        className="h-full w-full overflow-hidden relative fade-in"
+        style={{ cursor: 'none' }}
         data-layer-container
         onMouseEnter={() => {
           setIsHovering(true);

@@ -32,7 +32,7 @@ export const WebGLCanvas: React.FC<WebGLCanvasProps> = ({ params, onParamsChange
   } = useWebGL();
 
   const rebuildMesh = useCallback(() => {
-    const { triangles, groups } = buildTriangles(6, 3, params.layerCount, params);
+    const { triangles, groups } = buildTriangles(4, 6, params.layerCount, params);
     
     // Initialize global ID counter to the highest existing ID + 1
     const maxId = groups.length > 0 ? Math.max(...groups.map(g => g.id)) : -1;
@@ -116,7 +116,7 @@ export const WebGLCanvas: React.FC<WebGLCanvasProps> = ({ params, onParamsChange
       console.log(`Generating new layer ${newLayerId}. Current groups: ${currentGroups.length}`);
       
       // Generate a single new layer
-      const { triangles: generatedTriangles, groups: generatedGroups } = buildTriangles(6, 3, 1, params);
+      const { triangles: generatedTriangles, groups: generatedGroups } = buildTriangles(4, 6, 1, params);
       
       // Create a mapping from old group IDs to new group IDs
       const groupIdMapping = new Map<number, number>();
@@ -197,8 +197,10 @@ export const WebGLCanvas: React.FC<WebGLCanvasProps> = ({ params, onParamsChange
     const canvas = canvasRef.current;
     if (canvas) {
       resizeCanvas(canvas, params);
+      // Regenerate mesh with new viewport dimensions
+      rebuildMesh();
     }
-  }, [resizeCanvas, params]);
+  }, [resizeCanvas, params, rebuildMesh]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -247,13 +249,8 @@ export const WebGLCanvas: React.FC<WebGLCanvasProps> = ({ params, onParamsChange
   return (
     <canvas
       ref={canvasRef}
-      className="absolute"
+      className="absolute inset-0 w-full h-full"
       style={{
-        width: '100vw',
-        height: '100vh',
-        left: '50%',
-        top: '50%',
-        transform: 'translate(-50%, -50%)',
         transformOrigin: 'center center'
       }}
       role="img"
