@@ -53,17 +53,18 @@ export const generateIcebreakers = async (count: number = 20): Promise<Icebreake
   const safeCount = Math.min(count, 20);
   
   try {
-    const prompt = `Generate ${safeCount} unique, engaging icebreaker questions for tech professionals and developers. Each question should be:
-- Conversational and thought-provoking
-- Relevant to modern tech work, AI, design, or development
+    const prompt = `Generate ${safeCount} unique, fun, and unconventional icebreaker questions that spark interesting conversations. Each question should be:
+- Playful, quirky, and unexpected
+- Designed to reveal personality and create laughter
 - Between 10-30 words long
 - Written in a natural, friendly tone
-- Focused on practical experiences, challenges, or insights
+- Focused on hypothetical scenarios, weird preferences, or amusing situations
+- Avoid tech/career topics - make them universally relatable and entertaining
 
 Format the response as a JSON array of strings, with each icebreaker as a separate string element. Do not include any other text or formatting.
 
 Example format:
-["What's the most interesting AI tool you've tried recently that actually saved you time?", "How do you balance speed and quality when prototyping new features?"]`;
+["If you had to choose between being able to fly or being invisible, but only while singing opera, which would you pick?", "What's the weirdest food combination you actually enjoy that others find disgusting?", "If you could replace all traffic lights with one celebrity, who would it be and why?"]`;
 
     const result = await model.generateContent(prompt);
     const response = await result.response;

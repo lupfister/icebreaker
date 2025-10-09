@@ -11,6 +11,16 @@ export const stepPhysics = (
   for (const g of groups) {
     if (!g.isActive) continue;
     
+    // Apply gradual acceleration for shattered groups
+    if (g.isShattered && g.age < 0.3) { // Only for first 0.3 seconds
+      // Ease-in curve: starts slow, accelerates
+      const normalizedAge = g.age / 0.3;
+      const accelerationMultiplier = 0.3 + 0.7 * (normalizedAge * normalizedAge); // Quadratic ease-in
+      g.vel.x *= (1 + (accelerationMultiplier - 1) * dt * 3); // Gradual acceleration
+      g.vel.y *= (1 + (accelerationMultiplier - 1) * dt * 3);
+      g.angVel *= (1 + (accelerationMultiplier - 1) * dt * 3);
+    }
+    
     g.vel.y -= params.gravity * dt;
     g.vel.x *= damping;
     g.vel.y *= damping;
@@ -111,11 +121,12 @@ export const explodeAt = (
     const nxv = dist > 1e-5 ? dx / dist : (Math.random() - 0.5);
     const nyv = dist > 1e-5 ? dy / dist : (Math.random() - 0.5);
     
-    // More dramatic explosion with varied movement
+    // More gradual explosion with varied movement - reduced initial force
     const randomFactor = 0.7 + 0.6 * Math.random(); // 0.7 to 1.3 - more variation
-    g.vel.x += nxv * strength * randomFactor;
-    g.vel.y += nyv * strength * randomFactor;
-    g.angVel += (Math.random() - 0.5) * 3.0 * strength; // More rotation for dramatic effect
+    const initialForceMultiplier = 0.4; // Start with 40% of the force, acceleration will build it up
+    g.vel.x += nxv * strength * randomFactor * initialForceMultiplier;
+    g.vel.y += nyv * strength * randomFactor * initialForceMultiplier;
+    g.angVel += (Math.random() - 0.5) * 3.0 * strength * initialForceMultiplier; // More rotation for dramatic effect
     
     // Mark as shattered
     g.isShattered = true;

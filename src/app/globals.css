@@ -14,9 +14,12 @@ html, body {
 
   .noise-overlay {
     background-image: url(/noise.png);
-    mix-blend-mode: overlay;
-    opacity: 0.1;
-    animation: noise-animation 1s infinite steps(1);
+    background-size: 384px 384px;
+    background-repeat: repeat;
+    mix-blend-mode: soft-light;
+    opacity: 0.3;
+    filter: contrast(160%) brightness(120%);
+    animation: noise-animation 0.25s infinite steps(12);
   position: absolute;
   top: 0;
   left: 0;
@@ -42,7 +45,7 @@ html, body {
 
 .fade-in {
   opacity: 0;
-  animation: fadeIn 0.5s ease-in-out forwards;
+  animation: fadeIn 0.8s ease-out forwards;
 }
 
 @keyframes fadeIn {
@@ -61,6 +64,23 @@ html, body {
   text-align: center;
   width: 100%;
   height: 100%;
+}
+
+/* Subtle atmosphere color-dodge overlay */
+  .atmosphere-overlay {
+    background-image: url(/atmosphere.png);
+    background-size: 1280px 720px;
+    background-position: var(--atm-x, 0px) var(--atm-y, 0px);
+    background-repeat: round;
+    mix-blend-mode: color-dodge;
+    opacity: 0.3;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 15;
 }
 
  

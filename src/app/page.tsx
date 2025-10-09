@@ -4,6 +4,7 @@ import { useMemo, useRef, useCallback, useState, useEffect } from "react";
 import { Params } from '@/types/webgl';
 import { WebGLCanvas } from '@/components/WebGLCanvas';
 import { useIcebreakers } from '@/hooks/useIcebreakers';
+import { widontArray, widont } from '@/utils/widont';
  
 
 export default function Page() {
@@ -11,16 +12,30 @@ export default function Page() {
   
   const [hasShattered, setHasShattered] = useState(false);
   const [showText, setShowText] = useState(false);
+  const [visibleOptions, setVisibleOptions] = useState<boolean[]>([false, false, false]);
   const { current: currentIcebreaker, next: nextIcebreaker } = useIcebreakers();
   const [mousePosition, setMousePosition] = useState({ x: 0, y: 0 });
   const [isHovering, setIsHovering] = useState(false);
   const fishCursorRef = useRef<HTMLImageElement | null>(null);
+  const atmosphereRef = useRef<HTMLDivElement | null>(null);
   // Spring animation state
   const rotationRef = useRef<number>(0);
   const velocityRef = useRef<number>(0);
   const targetRef = useRef<number>(0);
   const rafRef = useRef<number | null>(null);
   const lastTsRef = useRef<number | null>(null);
+  // Atmosphere jitter loop state
+  const atmRafRef = useRef<number | null>(null);
+  const atmLastTsRef = useRef<number | null>(null);
+  const atmStateRef = useRef({
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    targetX: 0,
+    targetY: 0,
+    retargetTimer: 0,
+  });
   // Ambient bob oscillator
   const ambientPhaseRef = useRef<number>(0);
   const ambientAmpRef = useRef<number>(0); // degrees
@@ -29,8 +44,8 @@ export default function Page() {
     () => ({
       gravity: 0.0,
       damping: 0.995, // Slightly less damping for more movement
-      impulse: 6.0, // Increased impulse for more dramatic shattering
-      impulseRadius: 1.2, // Larger explosion radius
+      impulse: 6, // Increased impulse for more dramatic shattering (10% less strong)
+      impulseRadius: 2, // Larger explosion radius
       // Layer control parameters
       layerCount: 3,
       layerOpacity: 1.0,
@@ -49,11 +64,18 @@ export default function Page() {
       setHasShattered(true);
       nextIcebreaker();
       
-      // Start the text fade-in after a delay
+      // Reset visible options and start staggered animation
+      setVisibleOptions([false, false, false]);
       setShowText(false);
+      
       setTimeout(() => {
         setShowText(true);
-      }, 150); // 150ms delay for earlier text fade-in
+        
+        // Staggered fade-in with bouncy timing: faster overall
+        setTimeout(() => setVisibleOptions(prev => [true, prev[1], prev[2]]), 50); // First option
+        setTimeout(() => setVisibleOptions(prev => [prev[0], true, prev[2]]), 150); // Second option (faster)
+        setTimeout(() => setVisibleOptions(prev => [prev[0], prev[1], true]), 200); // Third option (fastest)
+      }, 50); // Initial delay for text fade-in
     }
     Object.assign(params, updates);
   }, [params, nextIcebreaker]);
@@ -185,6 +207,58 @@ export default function Page() {
     }, 120);
   };
 
+  // Atmosphere parallax smoothing loop
+  const stepAtmosphere = useCallback((ts: number) => {
+    const el = atmosphereRef.current;
+    if (!el) {
+      if (atmRafRef.current !== null) cancelAnimationFrame(atmRafRef.current);
+      atmRafRef.current = null;
+      atmLastTsRef.current = null;
+      return;
+    }
+
+    if (atmLastTsRef.current === null) atmLastTsRef.current = ts;
+    const dt = Math.min(0.05, (ts - atmLastTsRef.current) / 1000);
+    atmLastTsRef.current = ts;
+
+    const state = atmStateRef.current;
+    const follow = 8; // higher = snappier
+    state.x = state.x + (state.targetX - state.x) * follow * dt;
+    state.y = state.y + (state.targetY - state.y) * follow * dt;
+
+    el.style.setProperty('--atm-x', `${state.x.toFixed(1)}px`);
+    el.style.setProperty('--atm-y', `${state.y.toFixed(1)}px`);
+
+    const nearX = Math.abs(state.targetX - state.x) < 0.05;
+    const nearY = Math.abs(state.targetY - state.y) < 0.05;
+    if (nearX && nearY) {
+      if (atmRafRef.current !== null) cancelAnimationFrame(atmRafRef.current);
+      atmRafRef.current = null;
+      atmLastTsRef.current = null;
+      return;
+    }
+
+    atmRafRef.current = requestAnimationFrame(stepAtmosphere);
+  }, []);
+
+  const startAtmosphere = useCallback(() => {
+    if (atmRafRef.current !== null) cancelAnimationFrame(atmRafRef.current);
+    atmRafRef.current = requestAnimationFrame(stepAtmosphere);
+  }, [stepAtmosphere]);
+
+  // Atmosphere parallax: set target inverse to cursor with smoothing
+  const handleAtmosphereParallax = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const nx = (e.clientX - rect.left) / rect.width;  // 0..1
+    const ny = (e.clientY - rect.top) / rect.height;  // 0..1
+    const amplitude = 3; // px movement range for large canvas
+    const ox = -(nx - 0.5) * 2 * amplitude; // inverse from center
+    const oy = -(ny - 0.5) * 2 * amplitude;
+    atmStateRef.current.targetX = ox;
+    atmStateRef.current.targetY = oy;
+    if (atmRafRef.current === null) startAtmosphere();
+  }, [startAtmosphere]);
+
   return (
     <main className="h-screen w-screen" style={{ backgroundColor: '#031019' }}>
       {/* Custom Fish Cursor (IMG + drop-shadow for proper alpha shadow) */}
@@ -220,8 +294,15 @@ export default function Page() {
         onMouseLeave={() => {
           setIsHovering(false);
           stopRaf();
+          // Ease overlay back to center when leaving
+          atmStateRef.current.targetX = 0;
+          atmStateRef.current.targetY = 0;
+          if (atmRafRef.current === null) {
+            atmRafRef.current = requestAnimationFrame(stepAtmosphere);
+          }
         }}
         onMouseDown={handleCursorClick}
+        onMouseMove={handleAtmosphereParallax}
       >
         <WebGLCanvas 
           params={params} 
@@ -234,7 +315,7 @@ export default function Page() {
             hasShattered && showText ? 'opacity-100 transition-opacity duration-800 ease-[cubic-bezier(0.33,0,0.67,1)]' : 'opacity-0'
           }`}
           style={{
-            zIndex: 10,
+            zIndex: 20,
             fontFamily: 'Reddit Sans, sans-serif',
             fontSize: '18pt',
             color: 'white',
@@ -243,12 +324,30 @@ export default function Page() {
           }}
         >
           {hasShattered && showText ? (
-            <div style={{ textAlign: 'center', maxWidth: '90%' }}>
-              {currentIcebreaker}
+            <div style={{ textAlign: 'center', maxWidth: '800px' }}>
+              {widontArray(currentIcebreaker.map(text => 
+                widont(text, { minLastSegmentChars: 16, maxJoinWords: 5 })
+              )).map((icebreaker, index) => (
+                <div 
+                  key={index}
+                  style={{ 
+                    marginBottom: index < currentIcebreaker.length - 1 ? '128px' : '0',
+                    opacity: visibleOptions[index] ? 1 : 0,
+                    transform: visibleOptions[index]
+                      ? 'translateY(0)'
+                      : 'translateY(8px)',
+                    transition: `opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1), transform 0.6s cubic-bezier(0.22, 1, 0.36, 1)`,
+                    transitionDelay: `${index * 0.05}s`
+                  }}
+                >
+                  {icebreaker}
+                </div>
+              ))}
             </div>
           ) : null}
         </div>
         <div className="noise-overlay" />
+        <div ref={atmosphereRef} className="atmosphere-overlay" />
       </div>
     </main>
   );

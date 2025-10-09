@@ -5,7 +5,7 @@ import { ICEBREAKERS, getRandomIcebreaker } from "@/utils/icebreakers";
 import { generateIcebreakers } from "../services/geminiService";
 
 export type UseIcebreakers = {
-  current: string;
+  current: string[];
   next: () => void;
   resetToRandom: () => void;
   all: string[];
@@ -20,7 +20,7 @@ export type UseIcebreakers = {
 };
 
 export const useIcebreakers = (): UseIcebreakers => {
-  const [current, setCurrent] = useState<string>("");
+  const [current, setCurrent] = useState<string[]>([]);
   const [generatedIcebreakers, setGeneratedIcebreakers] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isGenerated, setIsGenerated] = useState<boolean>(false);
@@ -30,20 +30,53 @@ export const useIcebreakers = (): UseIcebreakers => {
     hoursUntilReset?: number;
     nextGenerationTime?: number;
   }>({});
-  const lastRef = useRef<string>("");
+  const lastRef = useRef<string[]>([]);
 
   // Get the current icebreaker list (generated or fallback)
   const currentIcebreakers = useMemo(() => {
-    return isGenerated && generatedIcebreakers.length > 0 
-      ? generatedIcebreakers 
-      : ICEBREAKERS;
+    if (isGenerated && generatedIcebreakers.length > 0) {
+      // Add ✦ symbol to AI-generated icebreakers
+      return generatedIcebreakers.map(icebreaker => `✦ ${icebreaker}`);
+    }
+    return ICEBREAKERS;
   }, [isGenerated, generatedIcebreakers]);
 
+  const getThreeDifferentIcebreakers = useCallback((exclude: string[], icebreakers: string[]): string[] => {
+    if (icebreakers.length === 0) return [];
+    if (icebreakers.length <= 3) return [...icebreakers];
+    
+    const available = icebreakers.filter(ice => !exclude.includes(ice));
+    const result: string[] = [];
+    
+    // If we have enough available icebreakers, pick 3 different ones
+    if (available.length >= 3) {
+      for (let i = 0; i < 3; i++) {
+        const choice = available[Math.floor(Math.random() * available.length)];
+        result.push(choice);
+        // Remove the chosen one from available options
+        const index = available.indexOf(choice);
+        available.splice(index, 1);
+      }
+    } else {
+      // If not enough available, use all available and fill with random ones
+      result.push(...available);
+      const remaining = icebreakers.filter(ice => !result.includes(ice));
+      while (result.length < 3 && remaining.length > 0) {
+        const choice = remaining[Math.floor(Math.random() * remaining.length)];
+        result.push(choice);
+        const index = remaining.indexOf(choice);
+        remaining.splice(index, 1);
+      }
+    }
+    
+    return result;
+  }, []);
+
   const pick = useCallback(() => {
-    const choice = getRandomIcebreaker(lastRef.current, currentIcebreakers);
-    lastRef.current = choice;
-    setCurrent(choice);
-  }, [currentIcebreakers]);
+    const choices = getThreeDifferentIcebreakers(lastRef.current, currentIcebreakers);
+    lastRef.current = choices;
+    setCurrent(choices);
+  }, [currentIcebreakers, getThreeDifferentIcebreakers]);
 
   // Generate icebreakers on mount
   useEffect(() => {
@@ -83,9 +116,9 @@ export const useIcebreakers = (): UseIcebreakers => {
     generateNewIcebreakers();
   }, []);
 
-  // Initialize current icebreaker once we have icebreakers available
+  // Initialize current icebreakers once we have icebreakers available
   useEffect(() => {
-    if (currentIcebreakers.length > 0 && !current) {
+    if (currentIcebreakers.length > 0 && current.length === 0) {
       pick();
     }
   }, [currentIcebreakers, current, pick]);
@@ -95,7 +128,7 @@ export const useIcebreakers = (): UseIcebreakers => {
   }, [pick]);
 
   const resetToRandom = useCallback(() => {
-    lastRef.current = "";
+    lastRef.current = [];
     pick();
   }, [pick]);
 
