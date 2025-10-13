@@ -7,8 +7,8 @@
 import { useRef, useEffect, useCallback } from 'react';
 import { Params, Vec2, Triangle, Group } from '@/types/webgl';
 import { useWebGLRenderer } from '@/hooks/useWebGLRenderer';
-import { buildMesh } from '@/gl/mesh/builder';
-import { stepPhysics, explodeAt } from '@/gl/physics/engine';
+import { buildMesh } from '@/graphics/mesh/builder';
+import { stepPhysics, explodeAt } from '@/graphics/physics/engine';
 
 interface ShatterCanvasProps {
   params: Params;

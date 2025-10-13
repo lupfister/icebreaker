@@ -3,8 +3,8 @@
 // and per-frame syncing of dynamic per-triangle attributes used for rendering.
 import { useRef, useCallback } from 'react';
 import { UniformLocations, AttribLocations, Triangle, Group, Params } from '@/types/webgl';
-import { vertShaderSource } from '@/gl/shaders/shard.vertex';
-import { fragShaderSource } from '@/gl/shaders/shard.fragment';
+import { vertShaderSource } from '@/graphics/shaders/shard.vertex';
+import { fragShaderSource } from '@/graphics/shaders/shard.fragment';
 
 const devicePixelRatioClamped = () => Math.min(window.devicePixelRatio || 1, 2);
 
