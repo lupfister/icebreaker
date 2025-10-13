@@ -1,6 +1,7 @@
+// builder: Generates layered shard mesh geometry. Produces triangles and per-shard groups
+// with positions, UVs, masses, visual/material properties, depth, and initial brightness.
 import { Vec2, Triangle, Group, Params } from '@/types/webgl';
 
-// Util: simple Poisson-ish points via jittered grid
 export const generatePoints = (cols: number, rows: number): Vec2[] => {
   const pts: Vec2[] = [];
   for (let j = 0; j <= rows; j++) {
@@ -16,28 +17,25 @@ export const generatePoints = (cols: number, rows: number): Vec2[] => {
   return pts;
 };
 
-export const buildTriangles = (
-  cols: number, 
-  rows: number, 
+export const buildMesh = (
+  cols: number,
+  rows: number,
   layerCount: number,
   params: Params
 ): { triangles: Triangle[]; groups: Group[] } => {
   const pts = generatePoints(cols, rows);
   const idx = (i: number, j: number) => j * (cols + 1) + i;
-  
+
   const triangles: Triangle[] = [];
   const groupsBuilt: Group[] = [];
   let globalGroupId = 0;
 
-  // Create each layer separately
   for (let layer = 0; layer < layerCount; layer++) {
-    // Generate groups for this layer
     const groups: { id: number; cells: { i: number; j: number }[] }[] = [];
     let gid = 0;
-    
+
     for (let j = 0; j < rows; j++) {
       for (let i = 0; i < cols; i++) {
-        // choose block size
         let sx = Math.random() < 0.6 ? 2 : 1;
         let sy = Math.random() < 0.6 ? 2 : 1;
         if (i + sx > cols) sx = 1;
@@ -55,7 +53,6 @@ export const buildTriangles = (
 
     const groupVerts: { id: number; verts: Vec2[]; uv: Vec2[] }[] = groups.map((g) => ({ id: g.id, verts: [], uv: [] }));
 
-    // Process triangles for this layer
     for (const g of groups) {
       for (const c of g.cells) {
         const p00 = pts[idx(c.i, c.j)];
@@ -86,13 +83,12 @@ export const buildTriangles = (
             au: t.au,
             bu: t.bu,
             cu: t.cu,
-            groupId: globalGroupId + g.id, // Use global ID
+            groupId: globalGroupId + g.id,
           });
         }
       }
     }
 
-    // Create groups for this layer
     for (const gv of groupVerts) {
       if (gv.verts.length === 0) continue;
       let cx = 0, cy = 0;
@@ -102,32 +98,28 @@ export const buildTriangles = (
       for (const u of gv.uv) { ux += u.x; uy += u.y; }
       ux /= gv.uv.length; uy /= gv.uv.length;
       const mass = Math.max(0.001, gv.verts.length / 3 * 0.002);
-      
-      // Use consistent properties for all shards to ensure same colors across layers
-      const colorShift = 0.5; // Neutral color shift
-      const roughness = 0.3; // Consistent roughness
-      const reflectivity = 0.4; // Consistent reflectivity
-      const materialType = 0.5; // Consistent material type
-      
-      // Assign layer properties with proper spacing
-      const depth = (layer * params.layerSpacing) - (layerCount - 1) * params.layerSpacing / 2; // centered around 0
-      
-      // Initialize brightness based on layer - top layer is bright, lower layers start darker
-      const initialBrightness = layer === 0 ? 1.0 : 0.3; // Top layer bright, others start dark
-      
-      groupsBuilt.push({ 
-        id: globalGroupId + gv.id, // Use global ID
-        pos: { x: cx, y: cy }, 
-        vel: { x: 0, y: 0 }, 
-        ang: 0, 
-        angVel: 0, 
-        mass, 
+
+      const colorShift = 0.5;
+      const roughness = 0.3;
+      const reflectivity = 0.4;
+      const materialType = 0.5;
+
+      const depth = (layer * params.layerSpacing) - (layerCount - 1) * params.layerSpacing / 2;
+      const initialBrightness = layer === 0 ? 1.0 : 0.3;
+
+      groupsBuilt.push({
+        id: globalGroupId + gv.id,
+        pos: { x: cx, y: cy },
+        vel: { x: 0, y: 0 },
+        ang: 0,
+        angVel: 0,
+        mass,
         uvCentroid: { x: ux, y: uy },
         colorShift,
         roughness,
         reflectivity,
         materialType,
-        layerId: layer, // All shards in this layer have the same layerId
+        layerId: layer,
         depth,
         isActive: true,
         isShattered: false,
@@ -137,7 +129,6 @@ export const buildTriangles = (
       });
     }
 
-    // Update triangle positions for this layer
     let cursor = triangles.length - (groups.reduce((acc, g) => acc + g.cells.length * 2, 0));
     for (const g of groups) {
       const grp = groupsBuilt.find((gg) => gg.id === globalGroupId + g.id)!;
@@ -166,3 +157,5 @@ export const buildTriangles = (
 
   return { triangles, groups: groupsBuilt };
 };
+
+

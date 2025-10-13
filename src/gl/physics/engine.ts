@@ -1,4 +1,7 @@
-import { Group, Params, Vec2, Triangle } from '@/types/webgl';
+// physics engine: Simulation step for shards (gravity, damping, rotation, age/brightness)
+// plus explosion logic that targets a layer, applies impulses, schedules layer removal,
+// and signals to generate new layers for an infinite shatter effect.
+import { Group, Params } from '@/types/webgl';
 
 export const stepPhysics = (
   groups: Group[], 
@@ -6,11 +9,8 @@ export const stepPhysics = (
   dt: number
 ): void => {
   const damping = params.damping;
-  
-  // Update physics for active groups
   for (const g of groups) {
     if (!g.isActive) continue;
-    
     g.vel.y -= params.gravity * dt;
     g.vel.x *= damping;
     g.vel.y *= damping;
@@ -19,27 +19,17 @@ export const stepPhysics = (
     g.pos.y += g.vel.y * dt;
     g.ang += g.angVel * dt;
     g.age += dt;
-    
-    // Gradually brighten layers that are not the top layer with smooth easing
     if (g.layerId > 0 && g.brightness < 1.0) {
-      // Use ease-in-out cubic for slower start, faster middle, slower end
-      const easeInOutCubic = (t: number) => {
-        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-      };
-      
-      // Calculate target brightness based on age with easing
-      const maxAge = 2.5; // Slightly longer duration for more gradual effect
+      const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+      const maxAge = 2.5;
       const normalizedAge = Math.min(g.age / maxAge, 1.0);
-      const targetBrightness = 0.1 + (0.9 * easeInOutCubic(normalizedAge)); // From 0.1 to 1.0
-      
-      // Smooth interpolation towards target brightness
-      const lerpSpeed = 2.5; // Slightly slower interpolation for smoother effect
+      const targetBrightness = 0.1 + (0.9 * easeInOutCubic(normalizedAge));
+      const lerpSpeed = 2.5;
       g.brightness = g.brightness + (targetBrightness - g.brightness) * lerpSpeed * dt;
     }
   }
 };
 
-// Simple cleanup: remove a specific layer after a delay
 export const scheduleLayerRemoval = (
   groups: Group[], 
   layerId: number, 
@@ -59,26 +49,18 @@ export const explodeAt = (
   onAddNewLayer?: (newTriangles: any[], newGroups: Group[]) => void,
   onRemoveLayer?: (layerId: number) => void
 ): number => {
-  // nx,ny in 0..1 screen coords; convert to clip
   const cx = (nx - 0.5) * 2;
   const cy = (0.5 - ny) * 2;
-  
-  // Find the topmost active layer
   let targetLayer = -1;
   let minLayerId = Infinity;
-  
   for (const g of groups) {
     if (!g.isActive || g.isShattered) continue;
-    
-    // Check if this layer has shards close to their original positions
     const distanceFromOrigin = Math.sqrt(g.pos.x * g.pos.x + g.pos.y * g.pos.y);
     if (distanceFromOrigin < 0.5 && g.layerId < minLayerId) {
       minLayerId = g.layerId;
       targetLayer = g.layerId;
     }
   }
-  
-  // If no unmoved layers found, target the topmost active layer
   if (targetLayer === -1) {
     for (const g of groups) {
       if (g.isActive && !g.isShattered && g.layerId < minLayerId) {
@@ -87,19 +69,14 @@ export const explodeAt = (
       }
     }
   }
-  
-  // First, reset brightness of the next layer that will become visible
   const nextLayer = targetLayer + 1;
   for (const g of groups) {
     if (g.isActive && !g.isShattered && g.layerId === nextLayer) {
-      g.brightness = 0.1; // Reset to very dark for the newly revealed layer
+      g.brightness = 0.1;
     }
   }
-  
-  // Apply explosion only to the target layer
   for (const g of groups) {
     if (!g.isActive || g.isShattered || g.layerId !== targetLayer) continue;
-    
     const dx = g.pos.x - cx;
     const dy = g.pos.y - cy;
     const dist = Math.sqrt(dx * dx + dy * dy);
@@ -107,27 +84,19 @@ export const explodeAt = (
     const strength = params.impulse * falloff;
     const nxv = dist > 1e-5 ? dx / dist : (Math.random() - 0.5);
     const nyv = dist > 1e-5 ? dy / dist : (Math.random() - 0.5);
-    
-    // Gentle explosion with smooth, elegant movement
-    const randomFactor = 0.8 + 0.4 * Math.random(); // 0.8 to 1.2 - more consistent
+    const randomFactor = 0.8 + 0.4 * Math.random();
     g.vel.x += nxv * strength * randomFactor;
     g.vel.y += nyv * strength * randomFactor;
-    g.angVel += (Math.random() - 0.5) * 2.0 * strength; // even slower rotation for elegance
-    
-    // Mark as shattered
+    g.angVel += (Math.random() - 0.5) * 2.0 * strength;
     g.isShattered = true;
   }
-  
-  // Schedule removal of this layer after 3 seconds
   if (onRemoveLayer) {
     scheduleLayerRemoval(groups, targetLayer, 3000, onRemoveLayer);
   }
-  
-  // Always generate a new layer when shattering (for infinite breaking)
   if (onAddNewLayer) {
-    // Signal that a new layer should be generated
-    onAddNewLayer([], []); // Empty arrays as signal
+    onAddNewLayer([], []);
   }
-  
   return targetLayer;
 };
+
+

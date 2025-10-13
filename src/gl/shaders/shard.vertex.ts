@@ -1,3 +1,5 @@
+// shard.vertex: Vertex shader source. Transforms shard triangle vertices, applies rotation,
+// sets per-triangle depth and passes varyings for fragment shading and screen-space grain.
 export const vertShaderSource = `
 precision mediump float;
 
@@ -27,17 +29,13 @@ varying float vLayerId;
 varying float vBrightness;
 
 void main() {
-  // Rotate around the triangle-local origin (provided vertices are centered around triangle centroid in JS)
   float c = cos(a_angle);
   float s = sin(a_angle);
   vec2 p = a_position;
   vec2 pr = vec2(c * p.x - s * p.y, s * p.x + c * p.y);
   vec2 pos = pr + a_translate;
-  // apply aspect ratio on x so triangles remain proportionate
-  // Use depth for proper Z-ordering of multiple shard layers
   gl_Position = vec4(vec2(pos.x, pos.y), a_depth, 1.0);
   vUv = a_uv;
-  // Calculate screen position for grain (convert from clip space to screen space)
   vScreenPos = (gl_Position.xy * 0.5 + 0.5) * u_resolution;
   vColorShift = a_colorShift;
   vRoughness = a_roughness;
@@ -47,3 +45,5 @@ void main() {
   vBrightness = a_brightness;
 }
 `;
+
+

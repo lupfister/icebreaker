@@ -1,3 +1,5 @@
+// webgl types: Shared types for renderer, mesh, physics, and UI. Centralized to avoid
+// duplication and cycles. Includes geometry, groups/shards, uniforms/attributes, and params.
 export type UniformLocations = Record<string, WebGLUniformLocation | null>;
 
 export type Params = {

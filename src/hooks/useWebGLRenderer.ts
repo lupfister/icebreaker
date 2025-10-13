@@ -1,24 +1,25 @@
+// useWebGLRenderer: Encapsulates WebGL context/program setup, shader compilation,
+// attribute/uniform discovery, buffer creation and updates, canvas resize uniforms,
+// and per-frame syncing of dynamic per-triangle attributes used for rendering.
 import { useRef, useCallback } from 'react';
 import { UniformLocations, AttribLocations, Triangle, Group, Params } from '@/types/webgl';
-import { vertShaderSource } from '@/components/shaders/vertexShader';
-import { fragShaderSource } from '@/components/shaders/fragmentShader';
+import { vertShaderSource } from '@/gl/shaders/shard.vertex';
+import { fragShaderSource } from '@/gl/shaders/shard.fragment';
 
 const devicePixelRatioClamped = () => Math.min(window.devicePixelRatio || 1, 2);
 
-export const useWebGL = () => {
+export const useWebGLRenderer = () => {
   const glRef = useRef<WebGLRenderingContext | null>(null);
   const programRef = useRef<WebGLProgram | null>(null);
   const uniformsRef = useRef<UniformLocations>({});
   const imageRef = useRef<HTMLImageElement | null>(null);
 
-  // mesh data buffers
   const trianglesRef = useRef<Triangle[]>([]);
   const groupsRef = useRef<Group[]>([]);
   const interleavedRef = useRef<Float32Array | null>(null);
   const translateRef = useRef<Float32Array | null>(null);
   const angleRef = useRef<Float32Array | null>(null);
 
-  // GL buffer objects
   const baseVboRef = useRef<WebGLBuffer | null>(null);
   const translateVboRef = useRef<WebGLBuffer | null>(null);
   const angleVboRef = useRef<WebGLBuffer | null>(null);
@@ -40,11 +41,8 @@ export const useWebGL = () => {
     if (!gl) return null;
     glRef.current = gl;
 
-    // Enable depth testing for proper layering
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
-    
-    // Enable blending for layered transparency
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
@@ -114,10 +112,8 @@ export const useWebGL = () => {
 
   const uploadGeometry = useCallback((gl: WebGLRenderingContext) => {
     const tris = trianglesRef.current;
-    // For each triangle: 3 vertices. Each vertex has position (a,b,c local), uv, plus per-vertex copy of translate, angle, and shard properties
-    // Since WebGL1 lacks instancing, we duplicate per-vertex attributes.
     const VERTS = tris.length * 3;
-    const STRIDE = 2 + 2; // position(x,y) + uv(u,v)
+    const STRIDE = 2 + 2;
     const interleaved = new Float32Array(VERTS * STRIDE);
     const translate = new Float32Array(VERTS * 2);
     const angle = new Float32Array(VERTS * 1);
@@ -132,7 +128,6 @@ export const useWebGL = () => {
     let vi = 0;
     for (const t of tris) {
       const g = groupsRef.current.find((gg) => gg.id === t.groupId)!;
-      // a
       interleaved[vi * STRIDE + 0] = t.a.x;
       interleaved[vi * STRIDE + 1] = t.a.y;
       interleaved[vi * STRIDE + 2] = t.au.x;
@@ -148,7 +143,6 @@ export const useWebGL = () => {
       layerId[vi] = g.layerId;
       brightness[vi] = g.brightness;
       vi++;
-      // b
       interleaved[vi * STRIDE + 0] = t.b.x;
       interleaved[vi * STRIDE + 1] = t.b.y;
       interleaved[vi * STRIDE + 2] = t.bu.x;
@@ -164,7 +158,6 @@ export const useWebGL = () => {
       layerId[vi] = g.layerId;
       brightness[vi] = g.brightness;
       vi++;
-      // c
       interleaved[vi * STRIDE + 0] = t.c.x;
       interleaved[vi * STRIDE + 1] = t.c.y;
       interleaved[vi * STRIDE + 2] = t.cu.x;
@@ -186,7 +179,6 @@ export const useWebGL = () => {
     translateRef.current = translate;
     angleRef.current = angle;
 
-    // upload
     if (!baseVboRef.current) baseVboRef.current = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, baseVboRef.current);
     gl.bufferData(gl.ARRAY_BUFFER, interleaved, gl.DYNAMIC_DRAW);
@@ -199,7 +191,6 @@ export const useWebGL = () => {
     gl.bindBuffer(gl.ARRAY_BUFFER, angleVboRef.current);
     gl.bufferData(gl.ARRAY_BUFFER, angle, gl.DYNAMIC_DRAW);
 
-    // Create and upload new attribute buffers
     if (!colorShiftVboRef.current) colorShiftVboRef.current = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, colorShiftVboRef.current);
     gl.bufferData(gl.ARRAY_BUFFER, colorShift, gl.DYNAMIC_DRAW);
@@ -230,20 +221,16 @@ export const useWebGL = () => {
   }, []);
 
   const bindAttributes = useCallback((gl: WebGLRenderingContext) => {
-    // base interleaved: [pos2, uv2]
     gl.bindBuffer(gl.ARRAY_BUFFER, baseVboRef.current);
     gl.vertexAttribPointer(attribLocations.current.pos, 2, gl.FLOAT, false, 16, 0);
     gl.vertexAttribPointer(attribLocations.current.uv, 2, gl.FLOAT, false, 16, 8);
 
-    // translate buffer: vec2
     gl.bindBuffer(gl.ARRAY_BUFFER, translateVboRef.current);
     gl.vertexAttribPointer(attribLocations.current.translate, 2, gl.FLOAT, false, 8, 0);
 
-    // angle buffer: float
     gl.bindBuffer(gl.ARRAY_BUFFER, angleVboRef.current);
     gl.vertexAttribPointer(attribLocations.current.angle, 1, gl.FLOAT, false, 4, 0);
 
-    // shard property buffers: float each
     gl.bindBuffer(gl.ARRAY_BUFFER, colorShiftVboRef.current);
     gl.vertexAttribPointer(attribLocations.current.colorShift, 1, gl.FLOAT, false, 4, 0);
 
@@ -271,14 +258,13 @@ export const useWebGL = () => {
     const uniforms = uniformsRef.current;
     if (!gl) return;
     const DPR = devicePixelRatioClamped();
-    // Use full viewport dimensions to maintain original shard sizes
     const fullWidth = window.innerWidth;
     const fullHeight = window.innerHeight;
     canvas.width = Math.floor(fullWidth * DPR);
     canvas.height = Math.floor(fullHeight * DPR);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.uniform1f(uniforms["u_ratio"], fullWidth / fullHeight);
-    gl.uniform1f(uniforms["u_img_ratio"], 1.0); // No image, use 1:1 ratio
+    gl.uniform1f(uniforms["u_img_ratio"], 1.0);
     gl.uniform2f(uniforms["u_resolution"], canvas.width, canvas.height);
     gl.uniform1f(uniforms["u_layerOpacity"], params.layerOpacity);
   }, []);
@@ -287,12 +273,11 @@ export const useWebGL = () => {
     const tris = trianglesRef.current;
     const translate = translateRef.current!;
     const angle = angleRef.current!;
-    const brightness = new Float32Array(tris.length * 3); // Create brightness array
+    const brightness = new Float32Array(tris.length * 3);
     let vi = 0;
     for (const t of tris) {
       const g = groupsRef.current.find((gg) => gg.id === t.groupId);
       if (!g) {
-        // Skip triangles that don't have corresponding groups (safety check)
         vi += 3;
         continue;
       }
@@ -300,7 +285,7 @@ export const useWebGL = () => {
         translate[vi * 2 + 0] = g.pos.x;
         translate[vi * 2 + 1] = g.pos.y;
         angle[vi] = g.ang;
-        brightness[vi] = g.brightness; // Sync brightness data
+        brightness[vi] = g.brightness;
         vi++;
       }
     }
@@ -355,3 +340,5 @@ export const useWebGL = () => {
     getGroups,
   };
 };
+
+
